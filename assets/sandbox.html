@@ -1,0 +1,22 @@
+<!doctype html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:">
+<script>
+// Model ka code alag Worker mein chalta hai: na network, na app tak pahunch, 5 second limit.
+var result = null;
+function run(code, test) {
+  result = null;
+  var src = 'onmessage=function(e){var out=[];var post=postMessage.bind(self);' +
+    'console.log=function(){out.push(Array.prototype.map.call(arguments,function(a){' +
+    'return typeof a==="string"?a:JSON.stringify(a)}).join(" "))};' +
+    'try{new Function(e.data.code+"\\n;function eq(a,b){if(JSON.stringify(a)!==JSON.stringify(b))' +
+    'throw new Error(\'expected \'+JSON.stringify(b)+\' got \'+JSON.stringify(a))}\\n"+e.data.test)();' +
+    'post({ok:true,log:out.join("\\n").slice(-3000)})}' +
+    'catch(x){post({ok:false,log:(out.join("\\n")+"\\n"+x).slice(-3000)})}}';
+  var w = new Worker(URL.createObjectURL(new Blob([src])));
+  var done = function (r) { clearTimeout(t); w.terminate(); result = r; };
+  var t = setTimeout(function () { done({ok: false, log: 'timeout'}); }, 5000);
+  w.onmessage = function (e) { done(e.data); };
+  w.onerror = function (e) { done({ok: false, log: e.message}); };
+  w.postMessage({code: code, test: test});
+}
+</script>

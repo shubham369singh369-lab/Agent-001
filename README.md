@@ -1,9 +1,9 @@
 # Agent-001
 
-Android app + Python agent server jo apni instructions (prompt) sudharta hai.
+Android app: phone par hi chalne wala coding agent jo apni instructions sudharta hai.
 
-- **APK:** Actions tab → latest "Build APK" run → `apk` artifact.
-- **Server (PC):** Docker aur Python 3.9+ chahiye. `export ANTHROPIC_API_KEY=...`, phir `python3 agent.py`.
-- **App:** `http://PC-IP:8000` aur terminal wala token daaliye (same Wi-Fi).
+1. Actions tab → latest "Build APK" → `apk` artifact download karke install karein.
+2. https://aistudio.google.com/apikey se free Gemini API key banayein.
+3. App mein key paste karein, task likhein.
 
-API key kabhi is repo mein commit mat kijiye.
+Key sirf app mein daalein, repo mein kabhi nahi.
