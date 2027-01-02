@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:sans-serif;background:#101418;color:#e6e6e6;margin:0;padding:14px}
+textarea{width:100%;box-sizing:border-box;background:#1b2229;color:#e6e6e6;border:1px solid #38444f;border-radius:8px;padding:10px;font-size:15px}
+button{background:#2f81f7;color:#fff;border:0;border-radius:8px;padding:11px 14px;margin:5px 4px 5px 0;font-size:15px}
+button.s{background:#38444f}
+pre{white-space:pre-wrap;background:#1b2229;padding:10px;border-radius:8px;font-size:13px}
+h2{margin:4px 0}h3{margin:14px 0 6px}
+</style></head><body>
+<h2>Agent 001</h2>
+<div id="step"></div>
+<h3>1. Kaam likho</h3>
+<textarea id="task" rows="3" placeholder="Jaise: password strength checker banao"></textarea>
+<h3>2. Agent ka sawaal Claude ko bhejo</h3>
+<button onclick="send()">Claude ko bhejo</button><button class="s" onclick="copyPrompt()">Copy</button>
+<h3>3. Claude ka jawab yahan paste karo</h3>
+<textarea id="reply" rows="7"></textarea>
+<button class="s" onclick="runCode()">JavaScript code test karo</button>
+<button onclick="next()">Save aur agla agent</button>
+<button class="s" onclick="reset()">Naya kaam</button>
+<pre id="out"></pre>
+<h3>Seekhe hue sabak</h3>
+<textarea id="lessons" rows="5" oninput="S.lessons=this.value;save()"></textarea>
+<button class="s" onclick="copyText(S.lessons)">Sabak backup (copy)</button>
+<script>
+const AGENTS=[
+ ["Planner","Kaam ko chhote steps mein todo. Code abhi mat likho."],
+ ["Coder","Plan ke hisaab se poora code likho. Test ho sake isliye ho sake to JavaScript mein, ```js block mein, console.log ke saath."],
+ ["Security","Code ki defensive security review karo: kamzoriyan batao aur theek kiya hua code do. Sirf user ke apne system ki suraksha ke liye."],
+ ["Tester","Neeche diye test result aur code ko check karo. Bugs theek karke final code do."],
+ ["Teacher","Is kaam se kya seekha? Har sabak alag line mein 'SABAK:' se shuru karke likho, zyada se zyada 3."]
+];
+let S={i:0,task:"",history:[],lessons:"",test:""};
+try{Object.assign(S,JSON.parse(localStorage.getItem("s")||"{}"))}catch(e){}
+const $=id=>document.getElementById(id);
+function save(){try{localStorage.setItem("s",JSON.stringify(S))}catch(e){}}
+function show(){
+ $("step").textContent="Agent "+(S.i+1)+"/5: "+AGENTS[S.i][0];
+ $("task").value=S.task;$("lessons").value=S.lessons;
+}
+$("task").oninput=e=>{S.task=e.target.value;save()};
+function prompt_(){
+ return "Tum '"+AGENTS[S.i][0]+"' agent ho. "+AGENTS[S.i][1]+"\nJawab Hinglish mein do.\n\nKAAM: "+S.task
+ +(S.lessons?"\n\nPICHHLE SABAK (inhe dhyan rakho):\n"+S.lessons:"")
+ +(S.history.length?"\n\nAB TAK:\n"+S.history.slice(-2).join("\n\n"):"")
+ +(S.test?"\n\nTEST RESULT:\n"+S.test:"");
+}
+function copyText(t){if(window.Android)Android.copy(t);$("out").textContent="Copy ho gaya"}
+function copyPrompt(){if(S.task.trim())copyText(prompt_());else $("out").textContent="Pehle kaam likho"}
+function send(){if(!S.task.trim()){$("out").textContent="Pehle kaam likho";return}
+ if(window.Android)Android.share(prompt_());else copyText(prompt_())}
+function runCode(){
+ const m=[...$("reply").value.matchAll(/```(?:js|javascript)\s*\n([\s\S]*?)```/gi)];
+ if(!m.length){$("out").textContent="Jawab mein ```js code block nahi mila";return}
+ if(!confirm("Ye code phone par chalega. Padh liya hai to OK."))return;
+ const head="const L=[];console.log=console.error=(...a)=>{if(L.length<100)L.push(a.map(String).join(' '))};\n";
+ const src=head+"try{\n"+m.map(x=>x[1]).join("\n")+"\n}catch(e){L.push('ERROR: '+e)}\nsetTimeout(()=>postMessage(L.join('\\n')||'Chala, koi output nahi'),500);";
+ const w=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
+ const done=t=>{clearTimeout(timer);w.terminate();S.test=t.slice(0,3000);save();$("out").textContent=S.test};
+ const timer=setTimeout(()=>done("ERROR: 5 second mein khatam nahi hua"),5000);
+ w.onmessage=e=>done(String(e.data));
+ w.onerror=e=>done("ERROR: "+e.message);
+}
+function next(){
+ const r=$("reply").value.trim();
+ if(!r){$("out").textContent="Pehle jawab paste karo";return}
+ const found=r.split("\n").filter(l=>/SABAK:/.test(l)).map(l=>l.slice(l.indexOf("SABAK:")+6).replace(/\*/g,"").trim()).filter(Boolean);
+ if(S.i==4&&found.length){
+  S.lessons=[...new Set(S.lessons.split("\n").concat(found.map(f=>"- "+f)).filter(Boolean))].slice(-30).join("\n");
+ }
+ S.history.push(AGENTS[S.i][0]+": "+r.slice(0,6000));
+ const last=S.i==4;
+ S.i=(S.i+1)%5;
+ if(last){S.history=[];S.test="";S.task=""}
+ $("reply").value="";$("out").textContent=last?"Kaam poora. "+found.length+" sabak mile.":"Saved";
+ save();show();
+}
+function reset(){S.i=0;S.task="";S.history=[];S.test="";$("reply").value="";$("out").textContent="";save();show()}
+show();
+</script></body></html>
