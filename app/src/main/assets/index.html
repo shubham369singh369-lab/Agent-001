@@ -1,81 +1,139 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'">
 <style>
 body{font-family:sans-serif;background:#101418;color:#e6e6e6;margin:0;padding:14px}
-textarea{width:100%;box-sizing:border-box;background:#1b2229;color:#e6e6e6;border:1px solid #38444f;border-radius:8px;padding:10px;font-size:15px}
+textarea,input{width:100%;box-sizing:border-box;background:#1b2229;color:#e6e6e6;border:1px solid #38444f;border-radius:8px;padding:10px;font-size:15px;margin:4px 0}
 button{background:#2f81f7;color:#fff;border:0;border-radius:8px;padding:11px 14px;margin:5px 4px 5px 0;font-size:15px}
-button.s{background:#38444f}
-pre{white-space:pre-wrap;background:#1b2229;padding:10px;border-radius:8px;font-size:13px}
+button.s{background:#38444f}button:disabled{opacity:.4}
+pre{white-space:pre-wrap;word-break:break-word;background:#1b2229;padding:10px;border-radius:8px;font-size:13px}
 h2{margin:4px 0}h3{margin:14px 0 6px}
 </style></head><body>
 <h2>Agent 001</h2>
-<div id="step"></div>
-<h3>1. Kaam likho</h3>
+<h3>Gemini API key</h3>
+<input id="key" type="password" placeholder="Key yahan paste karo">
+<button class="s" onclick="saveKey()">Key save karo</button><span id="keyState"></span>
+<input id="model" list="models"><datalist id="models"><option value="gemini-3.8-flash"><option value="gemini-4-hydrogen"><option value="gemini-3.5-flash-lite"></datalist>
+<h3>Kaam</h3>
 <textarea id="task" rows="3" placeholder="Jaise: password strength checker banao"></textarea>
-<h3>2. Agent ka sawaal Claude ko bhejo</h3>
-<button onclick="send()">Claude ko bhejo</button><button class="s" onclick="copyPrompt()">Copy</button>
-<h3>3. Claude ka jawab yahan paste karo</h3>
-<textarea id="reply" rows="7"></textarea>
-<button class="s" onclick="runCode()">JavaScript code test karo</button>
-<button onclick="next()">Save aur agla agent</button>
-<button class="s" onclick="reset()">Naya kaam</button>
-<pre id="out"></pre>
+<button id="go" onclick="start()">Agents chalao</button><button class="s" onclick="stop('Roka gaya')">Roko</button>
+<pre id="log"></pre>
+<h3>Final code</h3>
+<pre id="code"></pre>
+<button class="s" onclick="copy($('code').textContent)">Code copy karo</button>
 <h3>Seekhe hue sabak</h3>
-<textarea id="lessons" rows="5" oninput="S.lessons=this.value;save()"></textarea>
-<button class="s" onclick="copyText(S.lessons)">Sabak backup (copy)</button>
+<textarea id="lessons" rows="5"></textarea>
+<button class="s" onclick="copy($('lessons').value)">Sabak backup (copy)</button>
 <script>
-const AGENTS=[
- ["Planner","Kaam ko chhote steps mein todo. Code abhi mat likho."],
- ["Coder","Plan ke hisaab se poora code likho. Test ho sake isliye ho sake to JavaScript mein, ```js block mein, console.log ke saath."],
- ["Security","Code ki defensive security review karo: kamzoriyan batao aur theek kiya hua code do. Sirf user ke apne system ki suraksha ke liye."],
- ["Tester","Neeche diye test result aur code ko check karo. Bugs theek karke final code do."],
- ["Teacher","Is kaam se kya seekha? Har sabak alag line mein 'SABAK:' se shuru karke likho, zyada se zyada 3."]
-];
-let S={i:0,task:"",history:[],lessons:"",test:""};
-try{Object.assign(S,JSON.parse(localStorage.getItem("s")||"{}"))}catch(e){}
 const $=id=>document.getElementById(id);
-function save(){try{localStorage.setItem("s",JSON.stringify(S))}catch(e){}}
-function show(){
- $("step").textContent="Agent "+(S.i+1)+"/5: "+AGENTS[S.i][0];
- $("task").value=S.task;$("lessons").value=S.lessons;
-}
-$("task").oninput=e=>{S.task=e.target.value;save()};
-function prompt_(){
- return "Tum '"+AGENTS[S.i][0]+"' agent ho. "+AGENTS[S.i][1]+"\nJawab Hinglish mein do.\n\nKAAM: "+S.task
- +(S.lessons?"\n\nPICHHLE SABAK (inhe dhyan rakho):\n"+S.lessons:"")
- +(S.history.length?"\n\nAB TAK:\n"+S.history.slice(-2).join("\n\n"):"")
- +(S.test?"\n\nTEST RESULT:\n"+S.test:"");
-}
-function copyText(t){if(window.Android)Android.copy(t);$("out").textContent="Copy ho gaya"}
-function copyPrompt(){if(S.task.trim())copyText(prompt_());else $("out").textContent="Pehle kaam likho"}
-function send(){if(!S.task.trim()){$("out").textContent="Pehle kaam likho";return}
- if(window.Android)Android.share(prompt_());else copyText(prompt_())}
-function runCode(){
- const m=[...$("reply").value.matchAll(/```(?:js|javascript)\s*\n([\s\S]*?)```/gi)];
- if(!m.length){$("out").textContent="Jawab mein ```js code block nahi mila";return}
- if(!confirm("Ye code phone par chalega. Padh liya hai to OK."))return;
- const head="const L=[];console.log=console.error=(...a)=>{if(L.length<100)L.push(a.map(String).join(' '))};\n";
- const src=head+"try{\n"+m.map(x=>x[1]).join("\n")+"\n}catch(e){L.push('ERROR: '+e)}\nsetTimeout(()=>postMessage(L.join('\\n')||'Chala, koi output nahi'),500);";
- const w=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
- const done=t=>{clearTimeout(timer);w.terminate();S.test=t.slice(0,3000);save();$("out").textContent=S.test};
- const timer=setTimeout(()=>done("ERROR: 5 second mein khatam nahi hua"),5000);
- w.onmessage=e=>done(String(e.data));
- w.onerror=e=>done("ERROR: "+e.message);
-}
-function next(){
- const r=$("reply").value.trim();
- if(!r){$("out").textContent="Pehle jawab paste karo";return}
- const found=r.split("\n").filter(l=>/SABAK:/.test(l)).map(l=>l.slice(l.indexOf("SABAK:")+6).replace(/\*/g,"").trim()).filter(Boolean);
- if(S.i==4&&found.length){
-  S.lessons=[...new Set(S.lessons.split("\n").concat(found.map(f=>"- "+f)).filter(Boolean))].slice(-30).join("\n");
+const CHECKS=[
+ "Kya code kaam ki har zaroorat poori karta hai? Errors aur logic bugs theek karo.",
+ "Edge cases: khaali, bahut bada, galat type aur boundary input. Inke liye assert tests jodo.",
+ "Defensive security: input validation, secrets, injection, unsafe eval. Kamzoriyan theek karo.",
+ "Tests ko shak se dekho: kya wo sach mein galti pakdenge? Kamzor ya jhoothe test badlo.",
+ "Aakhri review: saaf, simple, poora code. Koi adhoora hissa ya TODO na bache."
+];
+const RULES="Jawab Hinglish mein, chhota. Code hamesha poora ek hi ``` block mein do. Ho sake to JavaScript (```js) mein likho, jo Web Worker mein bina DOM, network ya import ke chale, aur assert(condition,'message') se tests ho. assert pehle se bana hai, use dobara mat banao. Security kaam sirf bachav ke liye.";
+let run=0,seq=0,waiting={},lastCall=0;
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+$("model").value=store.get("model")||"gemini-3.8-flash";
+$("lessons").value=store.get("lessons")||"";$("task").value=store.get("task")||"";
+$("model").onchange=()=>store.set("model",$("model").value.trim());
+$("lessons").oninput=()=>store.set("lessons",$("lessons").value);
+$("task").oninput=()=>store.set("task",$("task").value);
+function keyState(){$("keyState").textContent=window.Android&&Android.hasKey()?" Key saved hai":" Key nahi hai"}
+function saveKey(){if(!$("key").value.trim())return;Android.setKey($("key").value);$("key").value="";keyState()}
+function copy(t){Android.copy(t)}
+function log(t){$("log").textContent+=t+"\n"}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+window.PACE=7000;
+function onReply(id,status,body){const w=waiting[id];if(w){delete waiting[id];w({status,body})}}
+function check(me){if(me!==run)throw new Error("STOP")}
+async function ask(me,system,text){
+ const req=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:"user",parts:[{text}]}]});
+ for(let t=0;t<4;t++){
+  await sleep(Math.max(0,lastCall+PACE-Date.now()));check(me);
+  lastCall=Date.now();
+  const id=++seq;
+  const r=await new Promise(res=>{waiting[id]=res;Android.ask(id,$("model").value.trim(),req)});
+  check(me);
+  if(r.status===200){
+   let c;try{c=JSON.parse(r.body).candidates[0]}catch(e){throw new Error("Jawab samajh nahi aaya")}
+   const out=((c.content&&c.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
+   if(c.finishReason&&c.finishReason!=="STOP")throw new Error("Jawab adhoora raha ("+c.finishReason+"). Kaam chhota karke do.");
+   if(!out)throw new Error("Khaali jawab aaya");
+   return out;
+  }
+  let msg=r.body;try{msg=JSON.parse(r.body).error.message}catch(e){}
+  if(![0,429,500,503].includes(r.status)||t===3)throw new Error("API "+r.status+": "+String(msg).slice(0,300));
+  log("  API busy ya limit ("+r.status+"), ruk kar dobara...");await sleep(PACE*3*(t+1));
  }
- S.history.push(AGENTS[S.i][0]+": "+r.slice(0,6000));
- const last=S.i==4;
- S.i=(S.i+1)%5;
- if(last){S.history=[];S.test="";S.task=""}
- $("reply").value="";$("out").textContent=last?"Kaam poora. "+found.length+" sabak mile.":"Saved";
- save();show();
 }
-function reset(){S.i=0;S.task="";S.history=[];S.test="";$("reply").value="";$("out").textContent="";save();show()}
-show();
+function extract(text){
+ const b=[...text.matchAll(/```([\w+#-]*)[^\n]*\n([\s\S]*?)```/g)].map(m=>({lang:m[1].toLowerCase(),code:m[2]}));
+ if(!b.length)return null;
+ return b.sort((x,y)=>y.code.length-x.code.length)[0];
+}
+const isJs=c=>c&&["js","javascript"].includes(c.lang);
+function test(c){
+ if(!isJs(c))return Promise.resolve({ran:false,ok:false,text:"Ye JavaScript nahi hai, isliye chalaya nahi gaya"});
+ // Code alag function mein chalta hai; nateeja random tag ke saath aata hai.
+ const tag=String(Math.random());
+ const src="(()=>{const send=postMessage.bind(self),L=[];let n=0;"
+ +"const put=(...a)=>{if(L.length<50)L.push(a.map(String).join(' ').slice(0,300))};console.log=console.error=console.warn=put;"
+ +"const assert=(v,m)=>{n++;if(!v)throw new Error('Test fail: '+(m||n))};"
+ +"const done=(ok,e)=>send({tag:"+JSON.stringify(tag)+",ok,n,out:L.join('\\n'),e});"
+ +"self.onunhandledrejection=e=>done(false,String(e.reason));"
+ +"const F=Object.getPrototypeOf(async()=>{}).constructor;"
+ +"new F('assert',"+JSON.stringify(c.code)+")(assert).then(()=>setTimeout(()=>done(true,''),300),e=>done(false,String(e)))})()";
+ return new Promise(res=>{
+  const url=URL.createObjectURL(new Blob([src],{type:"text/javascript"}));
+  const w=new Worker(url);
+  const end=(ok,text)=>{clearTimeout(timer);w.terminate();URL.revokeObjectURL(url);res({ran:true,ok,text})};
+  const timer=setTimeout(()=>end(false,"ERROR: 5 second mein khatam nahi hua"),5000);
+  w.onmessage=e=>{const d=e.data;if(!d||d.tag!==tag)return;
+   const ok=d.ok&&d.n>0;
+   end(ok,(d.ok?(d.n?d.n+" assert pass":"Ek bhi assert test nahi hai"):"ERROR: "+d.e)+(d.out?"\n"+d.out:""))};
+  w.onerror=e=>{e.preventDefault();end(false,"ERROR: "+e.message)};
+ });
+}
+function stop(why){run++;waiting={};Android.busy(false);$("go").disabled=false;log(why)}
+async function start(){
+ const task=$("task").value.trim();
+ $("log").textContent="";
+ if(!Android.hasKey())return log("Pehle API key save karo");
+ if(!task)return log("Pehle kaam likho");
+ const me=++run;$("go").disabled=true;$("code").textContent="";Android.busy(true);
+ try{
+  const lessons=$("lessons").value?"\nPichhle sabak:\n"+$("lessons").value:"";
+  log("1. Planner soch raha hai...");
+  const plan=await ask(me,"Tum Planner agent ho. Chhote steps mein plan do, code nahi."+lessons,task);
+  log(plan+"\n\n2. Coder likh raha hai...");
+  let code=extract(await ask(me,"Tum Coder agent ho. "+RULES+lessons,"KAAM: "+task+"\nPLAN:\n"+plan));
+  if(!code)throw new Error("Coder ne code nahi diya");
+  $("code").textContent=code.code;
+  let result=await test(code);check(me);
+  const history=[];
+  for(let i=0;i<5;i++){
+   log("\nCheck "+(i+1)+"/5 | test: "+result.text.split("\n")[0]);
+   const answer=await ask(me,"Tum Checker agent ho. Is round ka focus: "+CHECKS[i]+" "+RULES+" Agar kuch badalna nahi to sirf PASS likho."+lessons,
+    "KAAM: "+task+"\nCODE:\n```"+code.lang+"\n"+code.code+"```\nTEST RESULT:\n"+result.text);
+   const fixed=extract(answer);
+   if(fixed){code=fixed;$("code").textContent=code.code;result=await test(code);check(me);history.push("Round "+(i+1)+" mein badlav: "+answer.slice(0,400));log("  Code badla")}
+   else if(/^\W*PASS\b/.test(answer))log("  Checker: PASS");
+   else log("  Checker ne code nahi diya: "+answer.slice(0,200));
+  }
+  log("\nFinal test: "+result.text);
+  log(result.ok?"NATEEJA: tests pass. Phir bhi khud dekh lo, tests AI ne hi likhe hain."
+   :result.ran?"NATEEJA: tests PASS NAHI hue. Is code par bharosa mat karo.":"NATEEJA: code sirf padh kar check hua, chalaya nahi gaya.");
+  log("\nTeacher sabak nikal raha hai...");
+  const t=await ask(me,"Tum Teacher agent ho. Aage kaam aane wale zyada se zyada 3 coding sabak do, har line 'SABAK:' se shuru.",
+   "KAAM: "+task+"\n"+history.join("\n")+"\nFINAL TEST: "+result.text);
+  const found=t.split("\n").filter(l=>l.includes("SABAK:")).slice(0,3).map(l=>"- "+l.slice(l.indexOf("SABAK:")+6).replace(/\*/g,"").trim().slice(0,200));
+  const all=[...new Set($("lessons").value.split("\n").concat(found).filter(Boolean))].slice(-30).join("\n");
+  $("lessons").value=all;store.set("lessons",all);
+  stop("Kaam poora. "+found.length+" sabak save hue.");
+ }catch(e){if(me===run)stop("Ruk gaya: "+e.message)}
+}
+keyState();
 </script></body></html>
